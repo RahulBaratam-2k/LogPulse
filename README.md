@@ -30,7 +30,7 @@ Milestone 1 findings: [`docs/milestone1_exploration.md`](docs/milestone1_explora
 ## Milestone 2: anomaly detection (one command)
 
 ```bash
-python -m logpulse.run               # parse -> summary -> alerts -> data/processed/dashboard.html (about 15 s)
+python -m logpulse.run               # parse -> summary -> alerts -> data/processed/dashboard.html (about 10 s)
 python -m logpulse.early_warning     # just the engine: anomalies.json, metrics.json, baseline.json, evaluation.json
 ```
 
