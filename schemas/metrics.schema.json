@@ -73,6 +73,25 @@
           "default": null,
           "title": "P95 Response Time S"
         },
+        "spawn_count": {
+          "default": 0,
+          "description": "VMs that finished spawning in this window",
+          "title": "Spawn Count",
+          "type": "integer"
+        },
+        "max_spawn_time_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Slowest spawn finished in this window",
+          "title": "Max Spawn Time S"
+        },
         "dataset_split": {
           "anyOf": [
             {

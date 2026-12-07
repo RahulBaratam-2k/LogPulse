@@ -52,12 +52,13 @@ class Severity(str, Enum):
 
 
 class SignalType(str, Enum):
-    LOG_RATE = "log_rate"              # records per window
+    LOG_RATE = "log_rate"              # records per window (a drop counts too: negative z)
     ERROR_RATIO = "error_ratio"        # ERROR+CRITICAL / total
     WARNING_RATIO = "warning_ratio"    # WARNING / total
     SERVICE_BURST = "service_burst"    # one service's volume vs its own baseline
     RESPONSE_TIME = "response_time"    # nova-api wsgi `time:` field
     NEW_ERROR_MESSAGE = "new_error_message"  # error text never seen in the baseline
+    SPAWN_TIME = "spawn_time"          # one VM's "Took N seconds to spawn the instance" vs normal spawns
 
 
 # ----------------------------------------------------------------------- ParsedLog
@@ -173,6 +174,16 @@ class EarlyAnomaly(_Model):
     instance_ids: list[str] = Field(default_factory=list, description="Instances involved in this window")
     evidence: list[Evidence] = Field(default_factory=list, description="Up to ~5 representative log lines")
     dataset_split: Optional[DatasetSplit] = None
+    detected_at: Optional[datetime] = Field(
+        None, description="Earliest moment the alert could fire from the logs seen so far (streaming view)"
+    )
+    lead_time_s: Optional[float] = Field(
+        None, description="Seconds between detected_at and the end of the event (e.g. the VM finally spawning)"
+    )
+    tags: list[str] = Field(
+        default_factory=list,
+        description="Labels such as 'recurring_daily' (known scheduled event) or 'recurring' (seen many times)",
+    )
 
 
 # --------------------------------------------------------------------- metrics (1D)
@@ -189,6 +200,8 @@ class MetricPoint(_Model):
     warning_count: int = 0
     avg_response_time_s: Optional[float] = None
     p95_response_time_s: Optional[float] = None
+    spawn_count: int = Field(0, description="VMs that finished spawning in this window")
+    max_spawn_time_s: Optional[float] = Field(None, description="Slowest spawn finished in this window")
     dataset_split: Optional[DatasetSplit] = None
 
 

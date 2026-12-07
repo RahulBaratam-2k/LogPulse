@@ -136,3 +136,23 @@ def test_exported_json_schemas_are_up_to_date():
         assert json.loads(path.read_text(encoding="utf-8")) == schema, (
             f"schemas/{name} is stale: run python scripts/export_schemas.py"
         )
+
+
+def test_spawn_time_anomaly_with_lead_time_and_tags():
+    a = EarlyAnomaly(
+        anomaly_id="spawn-a445709b",
+        window_start=datetime(2017, 5, 14, 21, 42, 42),
+        window_end=datetime(2017, 5, 14, 21, 43, 56),
+        window_size_s=74,
+        service="nova-compute",
+        signals=[{"signal": "spawn_time", "observed": 50.72, "baseline_mean": 19.79, "baseline_std": 0.6, "z_score": 51.5}],
+        score=0.99,
+        severity="high",
+        summary="VM took 50.7 s to spawn (normal 19.8 s)",
+        detected_at=datetime(2017, 5, 14, 21, 43, 5),
+        lead_time_s=28.0,
+        tags=["labelled"],
+    )
+    assert a.signals[0].signal == "spawn_time"
+    assert MetricPoint(window_start=datetime(2017, 5, 14, 21, 40), window_size_s=300, total=10,
+                       spawn_count=2, max_spawn_time_s=50.72).spawn_count == 2
