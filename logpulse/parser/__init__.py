@@ -5,3 +5,18 @@ Out: data/processed/parsed_logs.jsonl  (one ParsedLog per line, see logpulse.sch
 
 Branch: feat/openstack-parser
 """
+
+
+from logpulse.parser.openstack_parser import (
+    extract_http_fields,
+    parse_and_write_jsonl,
+    parse_openstack_file,
+    parse_openstack_lines,
+)
+
+__all__ = [
+    "extract_http_fields",
+    "parse_and_write_jsonl",
+    "parse_openstack_file",
+    "parse_openstack_lines",
+]
