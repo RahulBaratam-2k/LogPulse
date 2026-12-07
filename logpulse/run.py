@@ -25,7 +25,7 @@ PROCESSED = Path("data/processed")
 
 
 def _step(title: str) -> float:
-    print(f"\n=== {title} " + "=" * max(0, 60 - len(title)))
+    print(f"\n=== {title} " + "=" * max(0, 60 - len(title)), flush=True)
     return time.perf_counter()
 
 
@@ -58,8 +58,12 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if a.analyst:
         s = _step("+ Claude analyst")
-        from logpulse.agents.analyst import main as analyst_main
-        analyst_main([])
+        try:
+            from logpulse.agents.analyst import main as analyst_main
+            analyst_main([])
+        except (Exception, SystemExit) as e:  # optional step: never block the dashboard
+            print(f"Claude analyst skipped: {e}\n"
+                  "The dashboard uses the committed docs/milestone2_findings.md instead.", flush=True)
         _done(s)
 
     s = _step("4/4 dashboard")
