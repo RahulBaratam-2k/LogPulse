@@ -27,6 +27,26 @@ python scripts/explore_dataset.py    # -> docs/milestone1_exploration.md + docs/
 
 Milestone 1 findings: [`docs/milestone1_exploration.md`](docs/milestone1_exploration.md).
 
+## Milestone 2: anomaly detection (one command)
+
+```bash
+python -m logpulse.run               # parse -> summary -> alerts -> data/processed/dashboard.html (about 15 s)
+python -m logpulse.early_warning     # just the engine: anomalies.json, metrics.json, baseline.json, evaluation.json
+```
+
+Open `data/processed/dashboard.html` (or the committed [`docs/dashboard.html`](docs/dashboard.html)) in a browser.
+Method and results: [`docs/milestone2_anomaly_detection.md`](docs/milestone2_anomaly_detection.md). It catches all 4
+labelled failing VMs, with 0 false alarms on held-out normal data.
+
+The Claude analyst reads the alerts, checks their evidence in the raw logs with read-only tools, and writes
+[`docs/milestone2_findings.md`](docs/milestone2_findings.md). It uses the Claude Agent SDK, which reuses a signed-in
+Claude Code on your machine (no API key). CI never runs it.
+
+```bash
+pip install -e ".[agent]"
+python -m logpulse.run --skip-parse --analyst --publish
+```
+
 To regenerate `tests/fixtures/`, copy `OpenStack_2k_log_structured.csv`
 from the loghub OpenStack sample (https://github.com/logpai/loghub/tree/master/OpenStack)
 into `data/raw/`, then run `python scripts/make_fixtures.py`.
@@ -39,8 +59,10 @@ logpulse/
   io.py             read/write helpers for .jsonl / .json
   parser/           1B  Abijeeth  raw logs -> parsed_logs.jsonl
   explorer/         1C  Rahul     parsed logs -> summary.json
-  early_warning/    1A  Joshith   parsed logs -> anomalies.json + metrics.json
-  agents/           Day 2: correlation, prediction, advisor
+  early_warning/    1A  Joshith   parsed logs -> anomalies.json + metrics.json + evaluation.json
+  agents/           analyst.py (Claude, Milestone 2); Day 2: correlation, prediction, advisor
+  dashboard.py      self-contained HTML dashboard (python -m logpulse.dashboard)
+  run.py            the whole pipeline (python -m logpulse.run)
 frontend/           1D  Suhas     dashboard
 tests/              1E  Shreya    fixtures + tests
   fixtures/         sample_parsed_logs.jsonl, sample_summary.json, sample_anomalies.json
