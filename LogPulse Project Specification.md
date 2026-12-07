@@ -218,7 +218,7 @@ Dataset : https\://github.com/logpai/loghub/tree/master/OpenStack
 
 **Merged on main:** PR #1 shared schemas + layout (Joshith), PR #2 OpenStack parser (Abijeeth), PR #3 fixtures + Day 1 tests (Shreya), PR #4 spec + CI, PR #5 log explorer (Rahul), PR #6 Milestone 1: full-dataset parsing + exploration report (Joshith). Every PR runs `pytest` automatically on GitHub.
 
-**Milestone 2 is done** (PR #10 schemas, then the early-warning engine PR). `python -m logpulse.run` runs everything and writes `data/processed/dashboard.html`. Results: `docs/milestone2_anomaly_detection.md`; Claude's write-up: `docs/milestone2_findings.md`. Headlines: all 4 labelled VMs caught by spawn time (recall 1.0, precision 0.8), 0 false alarms on held-out normal2, warnings up to 26 s before a slow spawn finishes; recurring errors are tagged instead of paged.
+**Milestone 2 is done** (PR #10 schemas, PR #11 engine). `python -m logpulse.run` runs everything and writes `data/processed/dashboard.html`. Results: `docs/milestone2_anomaly_detection.md`; Claude's write-up: `docs/milestone2_findings.md`. Headlines: all 4 labelled VMs caught by spawn time (recall 1.0, precision 0.8), 0 false alarms on held-out normal2, warnings up to 26 s before a slow spawn finishes; recurring errors are tagged instead of paged.
 
 **Milestone 1 is done.** Findings: `docs/milestone1_exploration.md`. Headlines: the labelled anomalies are **slow VM spawns** (29–51 s vs ~20 s normal), not errors; the abnormal file has no ERROR lines; Keystone fails at **06:25 daily** (log rotation).
 
