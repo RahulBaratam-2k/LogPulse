@@ -216,7 +216,9 @@ Dataset : https\://github.com/logpai/loghub/tree/master/OpenStack
 
 ### **Status (Day 1): what everyone needs to know**
 
-**Merged on main:** PR #1 shared schemas + layout (Joshith), PR #2 OpenStack parser (Abijeeth), PR #3 fixtures + Day 1 tests (Shreya). Every PR now runs `pytest` automatically on GitHub.
+**Merged on main:** PR #1 shared schemas + layout (Joshith), PR #2 OpenStack parser (Abijeeth), PR #3 fixtures + Day 1 tests (Shreya), PR #4 spec + CI, PR #5 log explorer (Rahul), PR #6 Milestone 1: full-dataset parsing + exploration report (Joshith). Every PR runs `pytest` automatically on GitHub.
+
+**Milestone 1 is done.** Findings: `docs/milestone1_exploration.md`. Headlines: the labelled anomalies are **slow VM spawns** (29–51 s vs ~20 s normal), not errors; the abnormal file has no ERROR lines; Keystone fails at **06:25 daily** (log rotation).
 
 **Setup (once):** `git pull` on main, then `pip install -e ".[dev]"` and `pytest`.
 
@@ -239,12 +241,14 @@ Dataset : https\://github.com/logpai/loghub/tree/master/OpenStack
 - `instance_id` = UUID in `[instance: ...]`. `anomaly_labels.txt` lists failed instances by this id, so we validate against it.
 - `response_time_s` comes from nova-api request lines (`time: 0.247`). There is **no CPU/memory data**: don't demo that scenario.
 - Baselines are learned on the `normal` files and applied to `abnormal` (different time periods).
-- loghub's GitHub folder only has the 2k-line sample; the full files (`openstack_normal1.log`, `openstack_normal2.log`, `openstack_abnormal.log`, `anomaly_labels.txt`) are on Zenodo.
+- loghub's GitHub folder only has the 2k-line sample. Get the full files from https://zenodo.org/records/8196385 (`OpenStack.tar.gz`), extract into `data/raw/`, then run `python -m logpulse.parser` (all files → one `parsed_logs.jsonl`).
 
 **Open follow-ups**
-- Abijeeth: parse several files into one `parsed_logs.jsonl`, infer `dataset_split` from the file name, don't silently turn unknown levels into INFO. Get the full dataset into `data/raw/`.
+- ~~Abijeeth: multi-file parsing, `dataset_split` from file name, unknown levels~~ **done in PR #6** (plus a traceback-line fix). Don't redo it.
+- Rahul: in the explorer, fall back to WARNING messages when there are no errors; read the malformed count from `data/processed/parse_report.json`.
 - Shreya: edge-case tests on the real parser; add abnormal/ERROR fixtures spanning several time windows.
-- Joshith: early-warning engine (1A) + one command `python -m logpulse.run` that runs the whole Day 1 pipeline.
+- Joshith: early-warning engine (1A) with a `spawn_time` signal (schema PR first) + one command `python -m logpulse.run` that runs the whole Day 1 pipeline.
+- Suhas: dashboard against `tests/fixtures/*`; the charts in `docs/img/` show what the real trends look like.
 
 **Decide before Day 2:** plain Python agents vs LangGraph, and which LLM the Advisor agent uses.
 

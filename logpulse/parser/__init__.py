@@ -9,14 +9,18 @@ Branch: feat/openstack-parser
 
 from logpulse.parser.openstack_parser import (
     extract_http_fields,
+    infer_dataset_split,
     parse_and_write_jsonl,
+    parse_files_to_jsonl,
     parse_openstack_file,
     parse_openstack_lines,
 )
 
 __all__ = [
     "extract_http_fields",
+    "infer_dataset_split",
     "parse_and_write_jsonl",
+    "parse_files_to_jsonl",
     "parse_openstack_file",
     "parse_openstack_lines",
 ]
