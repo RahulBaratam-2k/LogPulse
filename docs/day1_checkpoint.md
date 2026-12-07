@@ -1,80 +1,41 @@
-\# LogPulse - Day 1 Checkpoint Notes
-
-
+# LogPulse - Day 1 Checkpoint Notes
 
 > Member 5 (Shreya), Module 1E. Read out loud, keep to one page.
 
-
-
-\## Checkpoint prompt
-
-
+## Checkpoint prompt
 
 "Show us how you explored the logs, what key patterns you found, and what early signals indicate risk."
 
+## 1. How the logs were explored
 
+- Full dataset: 207,636 records from 3 files (189,202 normal, 18,434 abnormal), 0 malformed. Full numbers and charts are in [`milestone1_exploration.md`](milestone1_exploration.md).
+- Test fixtures: the loghub 2k sample (`OpenStack_2k_log_structured.csv`), which is the first 2,000 lines of `openstack_normal1.log`. Our parser gives the same values as the fixture for all 2,000 lines.
+- Services in the fixture: nova-api (1,060 lines), nova-compute (933), nova-scheduler (7)
+- Fixture time range: 2017-05-16T00:00:00.008 to 2017-05-16T00:14:47.687 (about 15 minutes, three 5-minute windows)
 
-\## 1. How the logs were explored
+## 2. Key patterns found
 
+- Fixture level mix: 1,969 INFO, 31 WARNING, 0 ERROR. The 2k sample has no ERROR lines.
+- Noisiest service: nova-compute, which has all 31 WARNING lines.
+- Recurring warning: "Unknown base file: /var/lib/nova/instances/_base/a489c868..." appears 30 times, all from nova-compute's imagecache.
+- Full dataset: the labelled anomalies are slow VM spawns (29-51 s against about 20 s normally), not errors. The abnormal file has no ERROR lines.
 
+## 3. Early signals indicating risk
 
-\- Dataset: OpenStack infrastructure logs (loghub 2k sample, `OpenStack\_2k\_log\_structured.csv`)
+- nova-compute / imagecache WARNING burst (from the fixture)
+  - Baseline: 1.2 warnings per 5 min (hard-coded, not learned)
+  - Observed: 11 warnings in the 5-minute window starting 00:00:20 (z = 16.3)
+  - Severity: medium, score 0.87
+  - Evidence: real log lines with the same unknown base file path, the first five at 00:00:20, 00:01:01, 00:01:45, 00:01:50 and 00:02:25
+- Slow VM spawns (full dataset): a spawn-time threshold learned on `normal1` flags all 4 labelled instances in the abnormal file.
+- Keystone token validation fails at 06:25 every day, when the logs rotate. This is a scheduled, predictable failure.
 
-\- Lines processed: 250 (all from the normal sample; no abnormal file yet)
+## What's still a placeholder or mock (say this out loud)
 
-\- Services covered: nova-api (128 lines), nova-compute (121), nova-scheduler (1)
+- The imagecache anomaly above uses a fixed baseline and a hand-set score. It is not from Joshith's anomaly engine, which is not on `main` yet.
+- The fixture is normal traffic only, so the tests don't compare abnormal with normal yet.
+- The `test_abnormal_slice_has_more_anomalies_than_normal_slice` test is still a skipped stub.
 
-\- Normal vs. abnormal split: 250 normal, 0 abnormal (full `openstack\_abnormal` file not yet in `data/raw/`)
-
-\- Time range covered: 2017-05-16T00:00:00.008 to 2017-05-16T00:01:53.259 (under 2 minutes)
-
-
-
-\## 2. Key patterns found
-
-
-
-\- Level mix: 246 INFO, 4 WARNING, 0 ERROR. The sample has no ERROR lines.
-
-\- Noisiest service: nova-compute, which accounts for all 4 WARNING lines.
-
-\- Recurring warning: "Unknown base file: /var/lib/nova/instances/\_base/a489c868..." appears 4 times, all from nova-compute's imagecache.
-
-\- Parser output matches the structured CSV field for field on these lines (checked by Joshith).
-
-
-
-\## 3. Early signals indicating risk
-
-
-
-\- nova-compute / imagecache WARNING burst (fixture-derived)
-
-&#x20; - Baseline: 1.2 warnings per 5 min (hard-coded, not learned)
-
-&#x20; - Observed: 4 warnings in the 5-minute window starting 00:00:20
-
-&#x20; - Severity: medium, score 0.87
-
-&#x20; - Evidence: 4 real log lines, all with the same unknown base file path, at 00:00:20, 00:01:01, 00:01:45 and 00:01:50
-
-
-
-\## What's still a placeholder or mock (say this out loud)
-
-
-
-\- The anomaly above is built from a fixed baseline and a score I set by hand. It is not from Joshith's anomaly engine, which is not on `main` yet.
-
-\- The sample covers under 2 minutes of normal traffic, so there is no real abnormal-vs-normal comparison yet.
-
-\- The `test\_abnormal\_slice\_has\_more\_anomalies\_than\_normal\_slice` test is still a skipped stub.
-
-
-
-\## One-line takeaway to close with
-
-
+## One-line takeaway to close with
 
 "Day 1 gives us a working log analysis pipeline with early anomaly detection, and Day 2 correlates these across services and turns them into predictions and recommendations."
-
