@@ -1,0 +1,13 @@
+[
+  {
+    "window_start": "2017-05-16T00:00:00",
+    "window_size_s": 300,
+    "service": null,
+    "total": 250,
+    "error_count": 0,
+    "warning_count": 4,
+    "avg_response_time_s": 0.23289971475409837,
+    "p95_response_time_s": 0.384161,
+    "dataset_split": "normal"
+  }
+]
