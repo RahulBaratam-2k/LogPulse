@@ -5,3 +5,25 @@ Out: data/processed/summary.json  (DatasetSummary, see logpulse.schemas)
 
 Branch: feat/log-summary
 """
+
+from logpulse.explorer.explorer import (
+    format_summary_report,
+    generate_summary,
+    load_parsed_logs,
+    main,
+    mask_message,
+    query_logs,
+    summarize_components,
+    summarize_file,
+)
+
+__all__ = [
+    "format_summary_report",
+    "generate_summary",
+    "load_parsed_logs",
+    "main",
+    "mask_message",
+    "query_logs",
+    "summarize_components",
+    "summarize_file",
+]
