@@ -15,6 +15,9 @@ pytest
 ```
 
 Put the raw loghub files in `data/raw/` (they are gitignored).
+To regenerate `tests/fixtures/`, copy `OpenStack_2k_log_structured.csv`
+from the loghub OpenStack sample (https://github.com/logpai/loghub/tree/master/OpenStack)
+into `data/raw/`, then run `python scripts/make_fixtures.py`.
 
 ## Layout
 

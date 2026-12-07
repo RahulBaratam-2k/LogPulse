@@ -19,7 +19,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,7 +41,7 @@ STRUCTURED_CSV = ROOT / "data" / "raw" / "OpenStack_2k_log_structured.csv"
 FIXTURES_DIR = ROOT / "tests" / "fixtures"
 FIXTURES_DIR.mkdir(parents=True, exist_ok=True)
 
-N_SAMPLE_LINES = 250  # pulls in both the API noise and the imagecache WARNING burst
+N_SAMPLE_LINES = 2000  # whole 2k sample - still no ERROR lines, but spans several time buckets
 
 REQ_ID_RE = re.compile(r"(req-[0-9a-fA-F-]+)")
 INSTANCE_RE = re.compile(r"\[instance:\s*([0-9a-fA-F-]+)\]")
@@ -162,7 +162,7 @@ def build_summary_fixture(parsed_logs):
     request_ids = {r.request_id for r in parsed_logs if r.request_id}
 
     summary = DatasetSummary(
-        generated_at=datetime.utcnow(),
+        generated_at=datetime.now(timezone.utc),
         total_records=len(parsed_logs),
         malformed_lines=0,
         time_range=TimeRange(start=timestamps[0], end=timestamps[-1]) if timestamps else None,
@@ -175,7 +175,7 @@ def build_summary_fixture(parsed_logs):
     )
 
     out_path = FIXTURES_DIR / "sample_summary.json"
-    out_path.write_text(summary.model_dump_json(indent=2), encoding="utf-8")
+    out_path.write_text(summary.model_dump_json(indent=2) + "\n", encoding="utf-8")
     print(f"wrote DatasetSummary -> {out_path}")
     return summary
 
@@ -184,9 +184,8 @@ def build_anomalies_fixture(parsed_logs):
     """
     Built from the REAL imagecache WARNING burst in the sample slice
     (service=nova-compute, component=nova.virt.libvirt.imagecache), not
-    invented. Still flagged is_mock-equivalent via a low-confidence baseline
-    note in `summary`, since a full rolling baseline isn't computed here -
-    say this out loud at checkpoint.
+    invented. The baseline (mean/std) is still hard-coded, not learned from
+    rolling history - say this out loud at checkpoint.
     """
     imagecache_warnings = [
         r for r in parsed_logs
@@ -196,8 +195,14 @@ def build_anomalies_fixture(parsed_logs):
         print("No imagecache WARNING lines in this slice - widen N_SAMPLE_LINES.")
         return []
 
+    imagecache_warnings.sort(key=lambda r: r.timestamp)
     window_start = imagecache_warnings[0].timestamp
     window_end = window_start + timedelta(minutes=5)
+
+    # Only count warnings that actually fall inside the 5-minute window we
+    # declare - with a wider sample slice, later warnings land outside it.
+    in_window = [r for r in imagecache_warnings if window_start <= r.timestamp < window_end]
+
     evidence = [
         Evidence(
             timestamp=r.timestamp,
@@ -209,13 +214,13 @@ def build_anomalies_fixture(parsed_logs):
             source_file=r.source_file,
             line_no=r.line_no,
         )
-        for r in imagecache_warnings[:5]
+        for r in in_window[:5]
     ]
 
-    observed_rate = len(imagecache_warnings)  # per the sample window pulled
+    observed_count = len(in_window)  # WARNING lines inside this 5-min window
     baseline_mean = 1.2
     baseline_std = 0.6
-    z = (observed_rate - baseline_mean) / baseline_std
+    z = (observed_count - baseline_mean) / baseline_std
 
     anomaly = EarlyAnomaly(
         anomaly_id=f"nova-compute-{window_start.isoformat()}",
@@ -225,8 +230,8 @@ def build_anomalies_fixture(parsed_logs):
         service="nova-compute",
         signals=[
             SignalScore(
-                signal="warning_ratio",
-                observed=observed_rate,
+                signal="service_burst",
+                observed=observed_count,
                 baseline_mean=baseline_mean,
                 baseline_std=baseline_std,
                 z_score=round(z, 2),
@@ -235,16 +240,17 @@ def build_anomalies_fixture(parsed_logs):
         score=0.87,
         severity="medium",
         summary=(
-            f"nova-compute / imagecache WARNING rate ({observed_rate}/5min) "
+            f"nova-compute / imagecache WARNING count ({observed_count}/5min) "
             f"is well above its baseline ({baseline_mean}/5min)"
         ),
         instance_ids=[],
         evidence=evidence,
         dataset_split="normal",
     )
-
     out_path = FIXTURES_DIR / "sample_anomalies.json"
-    out_path.write_text(json.dumps([json.loads(anomaly.model_dump_json())], indent=2), encoding="utf-8")
+    out_path.write_text(
+        json.dumps([json.loads(anomaly.model_dump_json())], indent=2) + "\n", encoding="utf-8"
+    )
     print(f"wrote 1 EarlyAnomaly record -> {out_path}")
     return [anomaly]
 
@@ -281,7 +287,7 @@ def build_metrics_fixture(parsed_logs):
 
     out_path = FIXTURES_DIR / "sample_metrics.json"
     out_path.write_text(
-        json.dumps([json.loads(p.model_dump_json()) for p in points], indent=2),
+        json.dumps([json.loads(p.model_dump_json()) for p in points], indent=2) + "\n",
         encoding="utf-8",
     )
     print(f"wrote {len(points)} MetricPoint record(s) -> {out_path}")
