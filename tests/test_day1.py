@@ -128,49 +128,35 @@ def test_metrics_cover_the_summary_time_range(summary, metrics):
 # ---------------------------------------------------------------------------
 # 2. Edge cases - what Abijeeth's (1B) real parser must survive
 # ---------------------------------------------------------------------------
-
-def _placeholder_line_parser(line: str):
-    """
-    Stand-in for Module 1B's real parser (logpulse/parser/), used only so
-    these edge-case tests can run before that PR lands. Once it merges,
-    replace this function with an import of the real one - the test bodies
-    below should not need to change, since they only check "does it crash /
-    return something sane", not exact field values.
-    """
-    line = line.strip()
-    if not line:
-        return None  # blank line -> no record, not a crash
-
-    parts = line.split(" ", 5)
-    if len(parts) < 6:
-        return {"malformed": True, "raw": line}
-
-    return {
-        "timestamp": f"{parts[1]} {parts[2]}",
-        "level": parts[4] if len(parts) > 4 else "UNKNOWN",
-        "message": parts[-1],
-    }
+from logpulse.parser import parse_openstack_lines
 
 
 def test_blank_lines_do_not_crash():
-    assert _placeholder_line_parser("") is None
+    records, malformed = parse_openstack_lines([""])
+    assert records == []
+    assert malformed == []
 
 
 def test_whitespace_only_lines_do_not_crash():
-    assert _placeholder_line_parser("   \t  ") is None
+    records, malformed = parse_openstack_lines(["   \t  "])
+    assert records == []
+    assert malformed == []
 
 
 def test_corrupted_short_line_does_not_crash():
-    result = _placeholder_line_parser("garbage ???")
-    assert result is not None
-    assert result.get("malformed") is True
+    records, malformed = parse_openstack_lines(["garbage ???"])
+    assert records == []
+    assert len(malformed) == 1
+    assert malformed[0]["raw_line"] == "garbage ???"
 
 
 def test_multiline_stack_trace_is_handled():
-    """A Python/Java-style stack trace spans several physical lines. This
-    documents the *contract* the real parser must satisfy: none of these
-    continuation lines should crash it, even though they don't match the
-    normal 'timestamp level component message' shape."""
+    """A Python/Java-style stack trace spans several physical lines. The real
+    parser folds the indented continuation lines into the triggering ERROR
+    record's message (see docs/milestone1_exploration.md: multi-line
+    tracebacks are "folded into one record each"). A line that no longer
+    looks like an indented continuation (the final summary line here) is
+    not folded in. Either way, none of this should raise."""
     stack_trace_block = [
         "nova-compute.log 2017-05-16 00:00:04.500 2931 ERROR nova.compute.manager "
         "Traceback (most recent call last):",
@@ -178,8 +164,11 @@ def test_multiline_stack_trace_is_handled():
         "    raise exception.BuildAbortException(...)",
         "nova.exception.BuildAbortException: Build of instance aborted",
     ]
-    for line in stack_trace_block:
-        _placeholder_line_parser(line)  # should not raise
+    records, malformed = parse_openstack_lines(stack_trace_block)  # should not raise
+    assert len(records) == 1
+    assert records[0].level == "ERROR"
+    assert "Traceback (most recent call last):" in records[0].message
+    assert len(malformed) == 1
 
 
 def test_empty_time_window_produces_zero_not_crash():

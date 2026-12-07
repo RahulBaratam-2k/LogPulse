@@ -3,11 +3,33 @@
     "window_start": "2017-05-16T00:00:00",
     "window_size_s": 300,
     "service": null,
-    "total": 250,
+    "total": 659,
     "error_count": 0,
-    "warning_count": 4,
-    "avg_response_time_s": 0.23289971475409837,
-    "p95_response_time_s": 0.384161,
+    "warning_count": 10,
+    "avg_response_time_s": 0.24525798536585366,
+    "p95_response_time_s": 0.3924651,
+    "dataset_split": "normal"
+  },
+  {
+    "window_start": "2017-05-16T00:05:00",
+    "window_size_s": 300,
+    "service": null,
+    "total": 694,
+    "error_count": 0,
+    "warning_count": 10,
+    "avg_response_time_s": 0.22662450306406684,
+    "p95_response_time_s": 0.3940661,
+    "dataset_split": "normal"
+  },
+  {
+    "window_start": "2017-05-16T00:10:00",
+    "window_size_s": 300,
+    "service": null,
+    "total": 647,
+    "error_count": 0,
+    "warning_count": 11,
+    "avg_response_time_s": 0.23223256727272729,
+    "p95_response_time_s": 0.3740301,
     "dataset_split": "normal"
   }
 ]

@@ -27,6 +27,10 @@ python scripts/explore_dataset.py    # -> docs/milestone1_exploration.md + docs/
 
 Milestone 1 findings: [`docs/milestone1_exploration.md`](docs/milestone1_exploration.md).
 
+To regenerate `tests/fixtures/`, copy `OpenStack_2k_log_structured.csv`
+from the loghub OpenStack sample (https://github.com/logpai/loghub/tree/master/OpenStack)
+into `data/raw/`, then run `python scripts/make_fixtures.py`.
+
 ## Layout
 
 ```
