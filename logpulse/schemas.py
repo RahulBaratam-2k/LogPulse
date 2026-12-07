@@ -53,7 +53,7 @@ class Severity(str, Enum):
 
 class SignalType(str, Enum):
     LOG_RATE = "log_rate"              # records per window (a drop counts too: negative z)
-    ERROR_RATIO = "error_ratio"        # ERROR+CRITICAL / total
+    ERROR_RATIO = "error_ratio"        # ERROR+CRITICAL lines per window (1A reports counts: z = (n - mean) / sqrt(mean))
     WARNING_RATIO = "warning_ratio"    # WARNING / total
     SERVICE_BURST = "service_burst"    # one service's volume vs its own baseline
     RESPONSE_TIME = "response_time"    # nova-api wsgi `time:` field

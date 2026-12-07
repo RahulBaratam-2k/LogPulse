@@ -309,12 +309,14 @@ def _window_hits(windows: dict[str, list[Window]], b: Baseline) -> list[_Hit]:
                                                            baseline_std=round(b.rt_max.std, 3), z_score=round(z, 2))
                 errors = [r for r in recs if r.level in ERROR_LEVELS]
                 if errors:
+                    # Reported as ERROR/CRITICAL lines per window (Poisson: std = sqrt(mean)), so that
+                    # z = (observed - mean) / std holds for the numbers shown. A ratio would blow up
+                    # in windows where the service is nearly silent.
                     lam = b.err_per_window.get(s, 0.5 / max(b.n_windows, 1))
                     z = (len(errors) - lam) / math.sqrt(lam)
-                    tot = b.mean_total.get(s, max(n, 1))
-                    sig["error_ratio"] = SignalScore(signal=SignalType.ERROR_RATIO, observed=round(len(errors) / max(n, 1), 4),
-                                                     baseline_mean=round(lam / tot, 6),
-                                                     baseline_std=round(math.sqrt(lam) / tot, 6), z_score=round(z, 2))
+                    sig["error_ratio"] = SignalScore(signal=SignalType.ERROR_RATIO, observed=len(errors),
+                                                     baseline_mean=round(lam, 4),
+                                                     baseline_std=round(math.sqrt(lam), 4), z_score=round(z, 2))
                     new = {error_key(r.message) for r in errors} - b.known_errors
                     if new:
                         sig["new_error_message"] = SignalScore(signal=SignalType.NEW_ERROR_MESSAGE, observed=len(new),
