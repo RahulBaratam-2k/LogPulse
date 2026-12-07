@@ -9,6 +9,7 @@ Branch: feat/log-summary
 from logpulse.explorer.explorer import (
     format_summary_report,
     generate_summary,
+    headline,
     load_parsed_logs,
     main,
     mask_message,
@@ -20,6 +21,7 @@ from logpulse.explorer.explorer import (
 __all__ = [
     "format_summary_report",
     "generate_summary",
+    "headline",
     "load_parsed_logs",
     "main",
     "mask_message",

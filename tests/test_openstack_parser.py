@@ -97,3 +97,96 @@ def test_jsonl_roundtrip_with_io_helpers(tmp_path):
     loaded = list(read_jsonl(out_file, ParsedLog))
     assert len(loaded) == 1
     assert loaded[0].request_id == "req-111"
+
+# --- multi-file output, split inference, unknown levels, prefixed tracebacks ---
+
+from logpulse.parser import infer_dataset_split, parse_files_to_jsonl  # noqa: E402
+
+_PFX = "nova-compute.log.1.2017-05-16_13:55:31 2017-05-16 03:19:45.356 2931 ERROR oslo_service.periodic_task"
+
+
+def _line(ts: str, level: str = "INFO", msg: str = "Claim successful") -> str:
+    return (
+        f"nova-compute.log.1.2017-05-16_13:53:08 2017-05-16 {ts} 2931 {level} "
+        f"nova.compute.manager [req-abc - - - - -] {msg}\n"
+    )
+
+
+def test_prefixed_traceback_lines_fold_into_previous_record():
+    lines = [
+        f"{_PFX} [req-addc1839-2ed5-4778-b57e-5854eb7b8b09 - - - - -] Error during ComputeManager._run_image_cache_manager_pass",
+        f"{_PFX} Traceback (most recent call last):",
+        f'{_PFX}   File "/usr/lib/python2.7/dist-packages/oslo_service/periodic_task.py", line 220, in run_periodic_tasks',
+        f"{_PFX}     task(self, context)",
+        f"{_PFX} InvalidDiskInfo: Disk info file is invalid",
+    ]
+    records, malformed = parse_openstack_lines(lines)
+    assert malformed == []
+    assert len(records) == 1
+    msg = records[0].message
+    assert msg.startswith("Error during ComputeManager")
+    assert '  File "/usr/lib/python2.7' in msg  # indentation kept
+    assert msg.endswith("InvalidDiskInfo: Disk info file is invalid")
+    assert records[0].level == "ERROR"
+
+
+def test_prefixed_line_from_another_process_is_its_own_record():
+    other = _PFX.replace(" 2931 ", " 4000 ")
+    lines = [f"{_PFX} [req-1 - - - - -] first", f"{other} standalone message"]
+    records, malformed = parse_openstack_lines(lines)
+    assert malformed == []
+    assert [r.message for r in records] == ["first", "standalone message"]
+    assert records[1].request_id is None
+
+
+def test_known_level_aliases_and_unknown_levels():
+    records, malformed = parse_openstack_lines(
+        [_line("00:00:01.000", "AUDIT"), _line("00:00:02.000", "BOGUS")]
+    )
+    assert [r.level for r in records] == ["INFO"]
+    assert len(malformed) == 1
+    assert "unknown log level" in malformed[0]["error"]
+
+
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("openstack_abnormal.log", DatasetSplit.ABNORMAL),
+        ("data/raw/openstack_normal2.log", DatasetSplit.NORMAL),
+        ("other.log", None),
+    ],
+)
+def test_infer_dataset_split(name, expected):
+    assert infer_dataset_split(name) == expected
+
+
+def test_parse_files_to_jsonl_combines_and_sorts(tmp_path):
+    normal = tmp_path / "openstack_normal1.log"
+    abnormal = tmp_path / "openstack_abnormal.log"
+    # out of time order on purpose: raw files interleave service logs
+    normal.write_text(_line("00:00:05.000") + _line("00:00:01.000"), encoding="utf-8")
+    abnormal.write_text(_line("00:00:03.000", "WARNING") + "garbage line\n", encoding="utf-8")
+
+    out = tmp_path / "parsed_logs.jsonl"
+    written, malformed, stats = parse_files_to_jsonl([normal, abnormal], out)
+
+    loaded = list(read_jsonl(out, ParsedLog))
+    assert written == len(loaded) == 3
+    assert [r.dataset_split for r in loaded] == ["normal", "normal", "abnormal"]
+    assert loaded[0].timestamp < loaded[1].timestamp
+    assert malformed == [{"line_no": 2, "raw_line": "garbage line", "source_file": "openstack_abnormal.log"}]
+    assert stats["openstack_normal1.log"]["records"] == 2
+    assert stats["openstack_abnormal.log"]["dataset_split"] == "abnormal"
+
+
+def test_parser_cli_writes_output_and_report(tmp_path):
+    import json
+
+    from logpulse.parser.__main__ import main
+
+    src = tmp_path / "openstack_normal1.log"
+    src.write_text(_line("00:00:01.000"), encoding="utf-8")
+    out, report = tmp_path / "out.jsonl", tmp_path / "report.json"
+    assert main([str(src), "--out", str(out), "--report", str(report)]) == 0
+    assert len(list(read_jsonl(out, ParsedLog))) == 1
+    assert json.loads(report.read_text(encoding="utf-8"))["records"] == 1

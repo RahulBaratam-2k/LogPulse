@@ -151,10 +151,12 @@ def test_corrupted_short_line_does_not_crash():
 
 
 def test_multiline_stack_trace_is_handled():
-    """A Python/Java-style stack trace spans several physical lines. None of
-    these lines match the normal 'timestamp level component message' shape,
-    so the real parser routes them to `malformed` rather than crashing or
-    inventing a fake record."""
+    """A Python/Java-style stack trace spans several physical lines. The real
+    parser folds the indented continuation lines into the triggering ERROR
+    record's message (see docs/milestone1_exploration.md: multi-line
+    tracebacks are "folded into one record each"). A line that no longer
+    looks like an indented continuation (the final summary line here) is
+    not folded in. Either way, none of this should raise."""
     stack_trace_block = [
         "nova-compute.log 2017-05-16 00:00:04.500 2931 ERROR nova.compute.manager "
         "Traceback (most recent call last):",
@@ -163,8 +165,10 @@ def test_multiline_stack_trace_is_handled():
         "nova.exception.BuildAbortException: Build of instance aborted",
     ]
     records, malformed = parse_openstack_lines(stack_trace_block)  # should not raise
-    assert records == []
-    assert len(malformed) == len(stack_trace_block)
+    assert len(records) == 1
+    assert records[0].level == "ERROR"
+    assert "Traceback (most recent call last):" in records[0].message
+    assert len(malformed) == 1
 
 
 def test_empty_time_window_produces_zero_not_crash():

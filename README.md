@@ -14,7 +14,19 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Put the raw loghub files in `data/raw/` (they are gitignored).
+## Data and Day 1 pipeline
+
+Download `OpenStack.tar.gz` from the [loghub Zenodo record](https://zenodo.org/records/8196385) and extract it into `data/raw/` (gitignored). You get `openstack_normal1.log`, `openstack_normal2.log`, `openstack_abnormal.log` and `anomaly_labels.txt`.
+
+```bash
+python -m logpulse.parser            # all data/raw/openstack_*.log -> data/processed/parsed_logs.jsonl + parse_report.json
+python -m logpulse.explorer          # -> data/processed/summary.json
+pip install -e ".[explore]"          # matplotlib, for charts
+python scripts/explore_dataset.py    # -> docs/milestone1_exploration.md + docs/img/*.png
+```
+
+Milestone 1 findings: [`docs/milestone1_exploration.md`](docs/milestone1_exploration.md).
+
 To regenerate `tests/fixtures/`, copy `OpenStack_2k_log_structured.csv`
 from the loghub OpenStack sample (https://github.com/logpai/loghub/tree/master/OpenStack)
 into `data/raw/`, then run `python scripts/make_fixtures.py`.
