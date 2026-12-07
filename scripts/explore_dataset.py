@@ -85,6 +85,27 @@ def load_labels() -> list[str]:
     return UUID_RE.findall(LABELS.read_text(encoding="utf-8"))
 
 
+def rotation_segments() -> list[dict]:
+    """Time span of each source log segment (first token of a raw line, e.g. nova-api.log.1.<date>)."""
+    spans: dict[tuple[str, str], list[str]] = {}
+    for f in sorted(RAW_DIR.glob("openstack_*.log")):
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.split(" ", 3)
+                if len(parts) < 3:
+                    continue
+                key = (f.name, parts[0])
+                ts = f"{parts[1]} {parts[2]}"
+                if key not in spans:
+                    spans[key] = [ts, ts, 0]
+                sp = spans[key]
+                sp[0], sp[1], sp[2] = min(sp[0], ts), max(sp[1], ts), sp[2] + 1
+    return [
+        {"file": k[0], "segment": k[1], "start": v[0], "end": v[1], "lines": v[2]}
+        for k, v in sorted(spans.items())
+    ]
+
+
 def raw_line_counts() -> dict[str, int]:
     out = {}
     for f in sorted(RAW_DIR.glob("openstack_*.log")):
@@ -115,6 +136,7 @@ def explore() -> dict:
     instances = defaultdict(set)
     inst_lines = defaultdict(Counter)
     spawn = defaultdict(dict)                    # split -> instance -> seconds
+    spawn_by_file = defaultdict(dict)            # source file -> instance -> seconds
     build = defaultdict(dict)
     spawn_events = defaultdict(list)             # split -> [(timestamp, seconds, instance)]
     labelled = {i: {"lines": 0, "events": Counter(), "first": None, "last": None} for i in labels}
@@ -153,6 +175,7 @@ def explore() -> dict:
             inst_lines[s][r.instance_id] += 1
         if m := SPAWN_RE.search(r.message):
             spawn[s][r.instance_id] = float(m[1])
+            spawn_by_file[r.source_file][r.instance_id] = float(m[1])
             spawn_events[s].append((ts, float(m[1]), r.instance_id))
         if m := BUILD_RE.search(r.message):
             build[s][r.instance_id] = float(m[1])
@@ -198,11 +221,15 @@ def explore() -> dict:
             and (file_end[crit.source_file] - t).total_seconds() < 60,
         })
 
-    # spawn-time threshold learned on normal data only
-    normal_spawn = list(spawn["normal"].values())
-    threshold = max(normal_spawn) if normal_spawn else float("inf")
-    slow = {s: {i: v for i, v in spawn[s].items() if v > threshold} for s in SPLITS}
-    flagged = set(slow["abnormal"])
+    # Spawn-time rule, fitted on one normal file and checked on data it has not seen:
+    # threshold = max spawn time in openstack_normal1.log; false positives counted on
+    # openstack_normal2.log; precision/recall on openstack_abnormal.log.
+    fit_file, holdout_file, test_file = "openstack_normal1.log", "openstack_normal2.log", "openstack_abnormal.log"
+    fit = list(spawn_by_file[fit_file].values())
+    threshold = max(fit) if fit else float("inf")
+    holdout_fp = {i: v for i, v in spawn_by_file[holdout_file].items() if v > threshold}
+    slow_abn = {i: v for i, v in spawn_by_file[test_file].items() if v > threshold}
+    flagged = set(slow_abn)
     tp = len(flagged & label_set)
 
     volume = {}
@@ -259,9 +286,12 @@ def explore() -> dict:
         "build_time_s": {s: dist(list(build[s].values())) for s in SPLITS},
         "slow_spawn": {
             "threshold_s": threshold,
-            "normal_count": len(slow["normal"]),
-            "abnormal_count": len(slow["abnormal"]),
-            "abnormal_instances": {i: v for i, v in sorted(slow["abnormal"].items(), key=lambda kv: -kv[1])},
+            "fitted_on": f"{fit_file} ({len(fit):,} VMs)",
+            "holdout": f"{holdout_file} ({len(spawn_by_file[holdout_file]):,} VMs)",
+            "holdout_false_positives": {i: v for i, v in sorted(holdout_fp.items(), key=lambda kv: -kv[1])},
+            "holdout_fp_rate": round(len(holdout_fp) / max(len(spawn_by_file[holdout_file]), 1), 4),
+            "abnormal_count": len(slow_abn),
+            "abnormal_instances": {i: v for i, v in sorted(slow_abn.items(), key=lambda kv: -kv[1])},
             "labelled_caught": tp,
             "labelled_total": len(label_set),
             "precision": round(tp / len(flagged), 3) if flagged else None,
@@ -279,6 +309,7 @@ def explore() -> dict:
             }
             for i, d in labelled.items()
         },
+        "rotation_segments": rotation_segments(),
         "example_line": example_line.model_dump(mode="json", exclude_none=True) if example_line else None,
         # kept for charts, dropped from the JSON file
         "_per_minute": {s: sorted(per_minute[s].items()) for s in SPLITS},
@@ -338,7 +369,7 @@ def charts(res: dict) -> list[str]:
         lab = [e for e in ev if e[2] in labels]
         if lab:
             ax.scatter([e[0] for e in lab], [e[1] for e in lab], s=60, facecolors="none", edgecolors="black", label="labelled anomaly")
-        ax.axhline(thr, ls="--", color="gray", lw=1, label=f"normal max {thr:.1f}s")
+        ax.axhline(thr, ls="--", color="gray", lw=1, label=f"threshold {thr:.1f}s (normal1 max)")
         ax.set_title(f"{s}: seconds to spawn each VM")
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%m-%d %H:%M"))
         ax.tick_params(axis="x", labelrotation=30, labelsize=7)
@@ -388,23 +419,26 @@ def report(res: dict, images: list[str]) -> str:
     a(f"2. **The injected anomalies are slow VM spawns, not errors.** The abnormal file has **no ERROR lines at all**. "
       f"The {ss['labelled_total']} labelled instances took "
       + ", ".join(f"{v['spawn_s']}s" for v in res["labelled_instances"].values() if v["spawn_s"])
-      + f" to spawn, against a normal mean of {res['spawn_time_s']['normal']['mean']}s and a normal maximum of {ss['threshold_s']}s.")
-    a(f"3. **One simple rule already finds them:** \"spawn time above the normal maximum ({ss['threshold_s']}s)\" flags "
-      f"{ss['abnormal_count']} instance(s) in the abnormal file, {ss['labelled_caught']} of {ss['labelled_total']} labelled "
-      f"(precision {ss['precision']}, recall {ss['recall']}) and {ss['normal_count']} in the normal files.")
+      + f" to spawn, against a normal mean of {res['spawn_time_s']['normal']['mean']}s and a normal maximum of {res['spawn_time_s']['normal']['max']}s.")
+    a(f"3. **One simple rule already finds them:** learn the maximum spawn time on `{ss['fitted_on']}` ({ss['threshold_s']}s) and flag anything slower. "
+      f"On the abnormal file it flags {ss['abnormal_count']} instance(s), {ss['labelled_caught']} of {ss['labelled_total']} labelled "
+      f"(precision {ss['precision']}, recall {ss['recall']}). On the unseen `{ss['holdout']}` it raises "
+      f"{len(ss['holdout_false_positives'])} false alarm(s) ({ss['holdout_fp_rate']:.2%}), so the rule needs a small margin or a z-score in Milestone 2.")
     a("4. **Error counts, warning ratios and API response times look the same in both splits**, so an error-spike detector "
       "alone would miss these anomalies. Lifecycle durations (spawn/build time) are the signal to watch.")
     a(f"5. **Real errors exist in the normal data:** {len(res['errors'])} ERROR/CRITICAL records (image-cache failures with tracebacks, "
       "Keystone token validation failures, HTTP 503). They are good evidence for the error-spike part of the detector.")
     a("6. **Each VM follows a fixed ~25-line lifecycle** (claim → create image → started → paused → resumed → spawned → terminate → destroyed → stopped). "
       "Missing or repeated steps are a second signal worth tracking per instance.")
-    inc = [i for i in res["incidents"] if not i["at_file_end"] and i["api_calls_30min_after"] < i["api_calls_30min_before"]]
+    inc = [i for i in res["incidents"] if not i["at_file_end"]]
     if inc:
-        i = max(inc, key=lambda i: i["api_calls_30min_before"])
-        a(f"7. **An outage pattern hides in the \"normal\" data:** at {i['at'][:19]} Keystone token validation fails (HTTP 503, then CRITICAL), "
-          f"API calls slow to {i['max_response_s_after']}s (normal p99 {res['response_time_s']['normal']['p99']}s), "
-          f"and VM activity stops: {i['api_calls_30min_before']:,} API calls in the 30 min before, {i['api_calls_30min_after']:,} in the 30 min after, "
-          f"{i['spawns_after']} VM spawn(s) for the rest of the log. The slow calls come in the seconds before traffic stops: the brief's \"spike in response time before outage\" scenario.")
+        i = inc[-1]
+        a(f"7. **A recurring daily failure at 06:25:** on both days Keystone token validation fails at 06:25 (HTTP 503, then CRITICAL), "
+          f"exactly when the logs rotate (the `.log.1` segments end and new `.log` segments start). This is a scheduled event, "
+          f"the brief's \"normal spike vs real anomaly\" case, and a predictable failure for Day 2. "
+          f"On {i['at'][:10]} it is followed by API calls of up to {i['max_response_s_after']}s (normal p99 {res['response_time_s']['normal']['p99']}s) "
+          f"and a collapse in activity ({i['api_calls_30min_before']:,} API calls in the 30 min before, {i['api_calls_30min_after']:,} after, "
+          f"{i['spawns_after']} VM spawn(s) for the rest of the log). The logs alone can't tell whether that is a real outage or nova-api not logging after rotation.")
     a("")
 
     a("## 1. Dataset and log format")
@@ -518,10 +552,19 @@ def report(res: dict, images: list[str]) -> str:
               f"{i['max_response_s_after']}s | {i['spawns_after']} |")
     a("")
     a("Both CRITICALs read `Unable to validate token: Failed to fetch token data from identity server`, right after "
-      "`Bad response code while validating token: 503`. The 05-16 one is the last line of `openstack_normal1.log`. After the 05-17 one, "
-      "API traffic and VM spawns stop, response times jump to 2-4 s, and only periodic image-cache and resource-tracker lines remain "
-      "(see the volume and response-time charts). Early-warning signals to use: the 503/CRITICAL pair, the response-time spike, "
-      "and the sudden drop in request volume.")
+      "`Bad response code while validating token: 503`, and both happen at **06:25**, the moment the logs rotate:")
+    a("")
+    a("| File | Log segment | First line | Last line | Lines |")
+    a("|---|---|---|---|---:|")
+    for seg in res["rotation_segments"]:
+        if seg["file"].startswith("openstack_normal"):
+            a(f"| `{seg['file']}` | `{seg['segment']}` | {seg['start'][:19]} | {seg['end'][:19]} | {seg['lines']:,} |")
+    a("")
+    a("So 06:25 is a scheduled daily job (on Ubuntu, `cron.daily` with logrotate runs at 06:25), and the 503 is most likely the identity service "
+      "being briefly unavailable during it. A detector should learn this as a known daily event rather than page on it, "
+      "and Day 2 can predict the next one. After the 05-17 rotation, API traffic and VM spawns stop and only periodic image-cache and "
+      "resource-tracker lines remain (see the charts); whether that is a real outage or nova-api no longer logging can't be told from the logs. "
+      "On 05-17 the slowest API calls in the 30 minutes before were already above 1 s (normal p99 0.515 s), the only lead-up signal.")
     a("")
     a("## 6. Labelled anomalies (`anomaly_labels.txt`)")
     a("")
@@ -531,10 +574,13 @@ def report(res: dict, images: list[str]) -> str:
         a(f"| `{i}` | {d['spawn_s']} | {d['build_s']} | {d['lines']} | {", ".join(f"{k} {v}" for k, v in d['levels'].items())} | {(d['first'] or '')[11:19]} → {(d['last'] or '')[11:19]} |")
     a("")
     a(f"All four complete the full lifecycle without errors or warnings. The only thing that stands out is the spawn time, "
-      f"1.3× to 2.3× the normal maximum. Instances in the abnormal file above {ss['threshold_s']}s:")
+      f"1.3× to 2.3× the normal maximum. Instances in the abnormal file above the {ss['threshold_s']}s threshold (fitted on `{ss['fitted_on']}`):")
     a("")
     for i, sec in ss["abnormal_instances"].items():
         a(f"- `{i}`: {sec}s" + ("  ← labelled" if i in res["labelled_instances"] else ""))
+    a("")
+    a(f"False alarms on the held-out `{ss['holdout']}`: "
+      + (", ".join(f"`{i[:8]}` {v}s" for i, v in ss["holdout_false_positives"].items()) or "none") + ".")
     a("")
 
     a("## 7. What this means for anomaly detection (Milestone 2)")
