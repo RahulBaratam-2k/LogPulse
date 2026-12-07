@@ -100,6 +100,41 @@
             }
           ],
           "default": null
+        },
+        "detected_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Earliest moment the alert could fire from the logs seen so far (streaming view)",
+          "title": "Detected At"
+        },
+        "lead_time_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Seconds between detected_at and the end of the event (e.g. the VM finally spawning)",
+          "title": "Lead Time S"
+        },
+        "tags": {
+          "description": "Labels such as 'recurring_daily' (known scheduled event) or 'recurring' (seen many times)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
         }
       },
       "required": [
@@ -254,7 +289,8 @@
         "warning_ratio",
         "service_burst",
         "response_time",
-        "new_error_message"
+        "new_error_message",
+        "spawn_time"
       ],
       "title": "SignalType",
       "type": "string"
