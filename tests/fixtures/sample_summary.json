@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-07T08:03:23.911335",
+  "total_records": 250,
+  "malformed_lines": 0,
+  "time_range": {
+    "start": "2017-05-16T00:00:00.008000",
+    "end": "2017-05-16T00:01:53.259000"
+  },
+  "split_counts": {
+    "normal": 250
+  },
+  "level_counts": {
+    "INFO": 246,
+    "WARNING": 4
+  },
+  "top_services": [
+    {
+      "service": "nova-api",
+      "count": 128,
+      "error_count": 0,
+      "warning_count": 0
+    },
+    {
+      "service": "nova-compute",
+      "count": 121,
+      "error_count": 0,
+      "warning_count": 4
+    },
+    {
+      "service": "nova-scheduler",
+      "count": 1,
+      "error_count": 0,
+      "warning_count": 0
+    }
+  ],
+  "top_error_messages": [
+    {
+      "message": "Unknown base file: /var/lib/nova/instances/_base/a489c868f0c37da93b76227c91bb03908ac0e742",
+      "count": 4,
+      "level": "WARNING",
+      "services": [
+        "nova-compute"
+      ]
+    }
+  ],
+  "distinct_instances": 4,
+  "distinct_requests": 114
+}
