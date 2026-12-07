@@ -49,6 +49,12 @@ def mask_message(message: str) -> str:
     return text
 
 
+def headline(message: str) -> str:
+    """First line of a message. Tracebacks are folded into one record by the
+    parser, so the first line is the error itself and the rest is the stack."""
+    return message.strip().splitlines()[0].strip() if message.strip() else ""
+
+
 def load_parsed_logs(path: str | Path) -> list[ParsedLog]:
     """Load validated ParsedLog records from a JSONL file."""
     return list(read_jsonl(path, ParsedLog))
@@ -112,7 +118,8 @@ def generate_summary(
             distinct_requests.add(rec.request_id)
 
         if level_val in ERROR_LEVELS and rec.message.strip():
-            key = mask_message(rec.message) if mask_messages else rec.message.strip()
+            first = headline(rec.message)
+            key = mask_message(first) if mask_messages else first
             error_msg_counts[key] += 1
             error_msg_levels[key][level_val] += 1
             error_msg_services[key].add(rec.service)
@@ -411,10 +418,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         )
         print(f"Found {len(matches)} matching record(s) (limit={args.limit}):")
         for rec in matches:
+            extra = len(rec.message.strip().splitlines()) - 1
             print(
                 f"{rec.timestamp.isoformat()} [{rec.level}] {rec.service}"
                 + (f" ({rec.component})" if rec.component else "")
-                + f": {rec.message}"
+                + f": {headline(rec.message)}"
+                + (f"  (+{extra} traceback lines)" if extra > 0 else "")
             )
         return 0
 

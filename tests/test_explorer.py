@@ -211,3 +211,29 @@ def test_summarize_file_and_cli_round_trip(tmp_path, capsys):
     assert exit_code_q == 0
     captured = capsys.readouterr()
     assert "Found 2 matching record(s)" in captured.out
+
+
+def test_multiline_errors_use_first_line(tmp_path, capsys):
+    tb = (
+        "Error during ComputeManager._run_image_cache_manager_pass\n"
+        "Traceback (most recent call last):\n"
+        '  File "/usr/lib/python2.7/dist-packages/nova/virt/images.py", line 65, in qemu_img_info\n'
+        "InvalidDiskInfo: Disk info file is invalid"
+    )
+    records = [
+        ParsedLog(timestamp=datetime(2017, 5, 16, 3, 19, 45), service="nova-compute", level="ERROR",
+                  component="oslo_service.periodic_task", message=tb),
+        ParsedLog(timestamp=datetime(2017, 5, 16, 16, 30, 35), service="nova-compute", level="ERROR",
+                  component="oslo_service.periodic_task", message=tb.replace("line 65", "line 66")),
+    ]
+    summary = generate_summary(records)
+    assert len(summary.top_error_messages) == 1
+    assert summary.top_error_messages[0].count == 2
+    assert summary.top_error_messages[0].message == "Error during ComputeManager._run_image_cache_manager_pass"
+
+    path = tmp_path / "logs.jsonl"
+    write_jsonl(path, records)
+    assert main(["--input", str(path), "--level", "ERROR", "--limit", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "Traceback" not in out
+    assert "(+3 traceback lines)" in out
