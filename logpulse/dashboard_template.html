@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LogPulse: Day 1 early warnings</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894;
+    --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+    --band: rgba(220,60,61,0.10); --band-low: rgba(251,179,21,0.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+      --s1: #338ced; --s2: #e76624; --s3: #00a888;
+      --band: rgba(220,60,61,0.20); --band-low: rgba(251,179,21,0.16);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 2px; }
+  .sub { color: var(--ink-2); margin: 0 0 16px; }
+  .filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 16px 0; }
+  .filters button { font: inherit; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+                    border: 1px solid var(--ring); background: var(--surface); color: var(--ink); }
+  .filters button[aria-pressed="true"] { border-color: var(--s1); box-shadow: inset 0 0 0 1px var(--s1); font-weight: 600; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; margin: 12px 0; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 14px 16px; }
+  .tile .v { font-size: 26px; font-weight: 650; }
+  .tile .l { color: var(--ink-2); font-size: 13px; }
+  .headline li { margin: 4px 0; }
+  .chart { position: relative; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .tick { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .axisline { stroke: var(--axis); stroke-width: 1; }
+  .thresh { stroke: var(--critical); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .thresh-label { fill: var(--critical); font-size: 11px; font-weight: 600; }
+  .dlabel { font-size: 12px; fill: var(--ink); }
+  .legend { display: flex; gap: 16px; color: var(--ink-2); font-size: 12px; margin: 6px 0 4px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
+  .legend i.dot { width: 9px; height: 9px; border-radius: 50%; }
+  .legend i.band { width: 14px; height: 10px; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); color: var(--ink);
+         border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+         box-shadow: 0 4px 16px rgba(0,0,0,0.12); white-space: nowrap; display: none; z-index: 2; }
+  .tip b { font-size: 13px; }
+  .tip .k { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--axis); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--grid); padding: 8px; vertical-align: top; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sev { white-space: nowrap; font-weight: 600; }
+  .sev .ic { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+  .sev-high .ic { background: var(--critical); border-radius: 50%; }
+  .sev-medium .ic { background: var(--serious); transform: rotate(45deg); width: 9px; height: 9px; }
+  .sev-low .ic { border: 2px solid var(--warning); border-radius: 50%; }
+  .tag { display: inline-block; border: 1px solid var(--ring); border-radius: 6px; padding: 0 6px; margin: 2px 4px 0 0;
+         font-size: 11px; color: var(--ink-2); }
+  details summary { cursor: pointer; color: var(--s1); }
+  .ev { font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink-2);
+        white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; }
+  .muted { color: var(--ink-2); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>LogPulse: Day 1 early warnings</h1>
+  <p class="sub" id="sub"></p>
+
+  <section class="tiles" id="kpis" aria-label="Key numbers"></section>
+
+  <section class="card headline" id="headline-card" hidden>
+    <h2>What the Log Analysis Agent found</h2>
+    <p class="sub">Written by Claude from the engine's alerts (docs/milestone2_findings.md)</p>
+    <ul id="headline"></ul>
+  </section>
+
+  <div class="filters" role="group" aria-label="Log file" id="filters"></div>
+
+  <section class="card">
+    <h2>VM spawn time</h2>
+    <p class="sub" id="spawn-sub"></p>
+    <div class="legend" id="spawn-legend"></div>
+    <div class="chart" id="spawn-chart"></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>Log lines per 5 minutes</h2>
+      <p class="sub">By service. Shaded: windows with an alert.</p>
+      <div class="legend" id="vol-legend"></div>
+      <div class="chart" id="vol-chart"></div>
+    </section>
+    <section class="card">
+      <h2>Slowest API request per 5 minutes</h2>
+      <p class="sub" id="rt-sub"></p>
+      <div class="chart" id="rt-chart"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Alerts</h2>
+    <p class="sub" id="alerts-sub"></p>
+    <table>
+      <thead><tr><th>Severity</th><th>When</th><th>Service</th><th>Signal</th><th>What happened</th></tr></thead>
+      <tbody id="alerts"></tbody>
+    </table>
+  </section>
+
+  <p class="muted" id="foot"></p>
+</main>
+
+<script>
+const D = /*__DATA__*/null;
+const NS = "http://www.w3.org/2000/svg";
+const SERIES = ["--s1", "--s2", "--s3"];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const el = (tag, attrs = {}, parent) => {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+};
+const h = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const T = s => new Date(s).getTime();
+const hhmm = ms => new Date(ms).toTimeString().slice(0, 5);
+const fmtWhen = s => s.replace("T", " ").slice(0, 16);
+const fileOf = a => (a.evidence.find(e => e.source_file) || {}).source_file;
+
+let current = null;
+
+function niceTicks(min, max, n = 4) {
+  const span = max - min || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => span / s <= n) || 10 * mag;
+  const out = []; for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+function timeTicks(t0, t1) {
+  const hours = (t1 - t0) / 3.6e6, stepH = hours <= 3 ? 0.5 : hours <= 8 ? 1 : hours <= 16 ? 2 : 3;
+  const step = stepH * 3.6e6, out = [];
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) out.push(t);
+  return out;
+}
+
+// Generic chart frame: returns scales and the svg.
+function frame(container, { t0, t1, yMin, yMax, height = 240, yFmt = v => v }) {
+  container.replaceChildren();
+  const W = Math.max(container.clientWidth, 320), H = height, m = { l: 44, r: 18, t: 10, b: 24 };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, container);
+  const x = t => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r);
+  const y = v => H - m.b - (v - yMin) / (yMax - yMin) * (H - m.t - m.b);
+  for (const v of niceTicks(yMin, yMax)) {
+    el("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v === yMin ? "axisline" : "gridline" }, svg);
+    el("text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end", class: "tick" }, svg).textContent = yFmt(v);
+  }
+  for (const t of timeTicks(t0, t1))
+    el("text", { x: x(t), y: H - 6, "text-anchor": "middle", class: "tick" }, svg).textContent = hhmm(t);
+  const tip = h("div", null, "tip"); container.appendChild(tip);
+  return { svg, x, y, W, H, m, tip };
+}
+
+function placeTip(f, px, py, nodes) {
+  f.tip.replaceChildren(...nodes); f.tip.style.display = "block";
+  const cw = f.svg.clientWidth, scale = cw / f.W, tw = f.tip.offsetWidth;
+  let left = px * scale + 14; if (left + tw > cw) left = px * scale - tw - 14;
+  f.tip.style.left = `${left}px`; f.tip.style.top = `${Math.max(0, py * scale - 10)}px`;
+}
+
+function bands(f, file, service, t0) {
+  const step = D.window_s * 1000;
+  for (const a of D.anomalies) {
+    if (fileOf(a) !== file.name || a.signals[0].signal === "spawn_time") continue;
+    if (service && a.service !== service) continue;
+    const a0 = Math.max(T(a.window_start), t0), a1 = Math.max(T(a.window_end), a0 + step / 3);
+    el("rect", { x: f.x(a0), y: f.m.t, width: Math.max(2, f.x(a1) - f.x(a0)), height: f.H - f.m.t - f.m.b,
+                 fill: a.severity === "low" ? "var(--band-low)" : "var(--band)" }, f.svg);
+  }
+}
+
+function lineChart(container, file, series, opts) {
+  const t0 = T(file.start), t1 = T(file.end);
+  const all = series.flatMap(s => s.values.map(p => p[1]).filter(v => v != null));
+  const yMax = Math.max(...all, ...(opts.thresholds || []).map(t => t.v)) * 1.08 || 1;
+  const f = frame(container, { t0, t1, yMin: 0, yMax, yFmt: opts.yFmt });
+  if (opts.bands) bands(f, file, opts.bandService, t0);
+  for (const th of opts.thresholds || []) {
+    el("line", { x1: f.m.l, x2: f.W - f.m.r, y1: f.y(th.v), y2: f.y(th.v), class: "thresh" }, f.svg);
+    el("text", { x: f.W - f.m.r, y: f.y(th.v) - 5, "text-anchor": "end", class: "thresh-label" }, f.svg).textContent = th.label;
+  }
+  const labels = [];
+  series.forEach(s => {
+    let d = "", pen = false;
+    for (const [t, v] of s.values) {
+      if (v == null) { pen = false; continue; }
+      d += `${pen ? "L" : "M"}${f.x(t).toFixed(1)},${f.y(v).toFixed(1)}`; pen = true;
+    }
+    el("path", { d, fill: "none", stroke: `var(${s.color})`, "stroke-width": 2, "stroke-linejoin": "round" }, f.svg);
+    if (series.length > 1) {
+      const last = [...s.values].reverse().find(p => p[1] != null);
+      if (last) labels.push({ x: f.x(last[0]) - 4, y: f.y(last[1]) - 6, name: s.name });
+    }
+  });
+  // Direct labels: keep at least 13px apart so lines that end close together stay readable.
+  labels.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 13);
+  const overflow = labels.length ? labels[labels.length - 1].y - (f.H - f.m.b - 2) : 0;
+  if (overflow > 0) labels.forEach(l => { l.y -= overflow; });
+  for (const l of labels) el("text", { x: l.x, y: l.y, "text-anchor": "end", class: "dlabel" }, f.svg).textContent = l.name;
+  const cross = el("line", { y1: f.m.t, y2: f.H - f.m.b, class: "axisline", visibility: "hidden" }, f.svg);
+  const ts = series[0].values.map(p => p[0]);
+  f.svg.addEventListener("pointermove", ev => {
+    const r = f.svg.getBoundingClientRect(), px = (ev.clientX - r.left) * f.W / r.width;
+    let i = 0, best = Infinity; ts.forEach((t, k) => { const d = Math.abs(f.x(t) - px); if (d < best) { best = d; i = k; } });
+    cross.setAttribute("x1", f.x(ts[i])); cross.setAttribute("x2", f.x(ts[i])); cross.setAttribute("visibility", "visible");
+    const nodes = [h("div", `${new Date(ts[i]).toLocaleDateString("en-CA")} ${hhmm(ts[i])} (+5 min)`, "muted")];
+    for (const s of series) {
+      const row = h("div"); const k = h("span", null, "k"); k.style.background = `var(${s.color})`;
+      const v = s.values[i][1]; row.append(k, h("b", v == null ? "–" : opts.yFmt(v)), document.createTextNode(` ${s.name}`));
+      nodes.push(row);
+    }
+    placeTip(f, f.x(ts[i]), f.m.t, nodes);
+  });
+  f.svg.addEventListener("pointerleave", () => { f.tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); });
+}
+
+function spawnChart(file) {
+  const c = document.getElementById("spawn-chart");
+  const thr = D.baseline.spawn_time_s.alert_above_s, mean = D.baseline.spawn_time_s.mean;
+  const vms = file.vms.map(v => ({ t: T(v[0]), s: v[1], id: v[2], flagged: v[3], labelled: v[4] }));
+  const t0 = T(file.start), t1 = T(file.end);
+  const yMax = Math.max(thr * 1.15, ...vms.map(v => v.s)) * 1.05;
+  const f = frame(c, { t0, t1, yMin: 0, yMax, height: 260, yFmt: v => `${v}s` });
+  el("line", { x1: f.m.l, x2: f.W - f.m.r, y1: f.y(thr), y2: f.y(thr), class: "thresh" }, f.svg);
+  el("text", { x: f.m.l + 4, y: f.y(thr) - 5, "text-anchor": "start", class: "thresh-label" }, f.svg)
+    .textContent = `alert above ${thr}s (normal ${mean.toFixed(1)}s + 5σ)`;
+  for (const v of vms) {
+    el("circle", { cx: f.x(v.t), cy: f.y(v.s), r: v.flagged ? 6 : 3,
+                   fill: v.flagged ? "var(--critical)" : "var(--s1)", "fill-opacity": v.flagged ? 1 : 0.55,
+                   stroke: "var(--surface)", "stroke-width": v.flagged ? 2 : 0 }, f.svg);
+    const right = f.x(v.t) > f.W * 0.75;
+    if (v.flagged) el("text", { x: f.x(v.t) + (right ? -9 : 9), y: f.y(v.s) + 4, "text-anchor": right ? "end" : "start", class: "dlabel" }, f.svg)
+      .textContent = `${v.id.slice(0, 8)} ${v.s.toFixed(1)}s${v.labelled ? " (labelled)" : ""}`;
+  }
+  f.svg.addEventListener("pointermove", ev => {
+    const r = f.svg.getBoundingClientRect(), px = (ev.clientX - r.left) * f.W / r.width, py = (ev.clientY - r.top) * f.H / r.height;
+    let best = null, bd = 24;
+    for (const v of vms) { const d = Math.hypot(f.x(v.t) - px, f.y(v.s) - py); if (d < bd) { bd = d; best = v; } }
+    if (!best) { f.tip.style.display = "none"; return; }
+    placeTip(f, f.x(best.t), f.y(best.s), [h("b", `${best.s.toFixed(2)} s`), h("div", `VM ${best.id}`, "muted"),
+      h("div", `started ${hhmm(best.t)}${best.flagged ? " · flagged" : ""}${best.labelled ? " · in anomaly_labels.txt" : ""}`, "muted")]);
+  });
+  f.svg.addEventListener("pointerleave", () => { f.tip.style.display = "none"; });
+  const flagged = vms.filter(v => v.flagged).length;
+  document.getElementById("spawn-sub").textContent =
+    `${vms.length.toLocaleString("en-US")} VMs in ${file.name}. Each dot is one VM; ${flagged} above the alert line.`;
+  const lg = document.getElementById("spawn-legend"); lg.replaceChildren();
+  const a = h("span"); const ai = h("i", null, "dot"); ai.style.background = "var(--s1)"; a.append(ai, "VM, normal");
+  const b = h("span"); const bi = h("i", null, "dot"); bi.style.background = "var(--critical)"; b.append(bi, "VM, flagged slow");
+  lg.append(a, b);
+}
+
+function volumeChart(file) {
+  const svcs = file.services;
+  const series = svcs.map((s, i) => ({ name: s, color: SERIES[i % 3], values: file.windows.map(w => [T(w.t), w.full ? w.counts[s] : null]) }));
+  lineChart(document.getElementById("vol-chart"), file, series, { yFmt: v => Math.round(v), bands: true });
+  document.querySelector("#vol-chart").parentElement.querySelector(".sub").textContent =
+    "By service, complete 5-minute windows only. Shaded: windows with an alert.";
+  const lg = document.getElementById("vol-legend"); lg.replaceChildren();
+  series.forEach(s => { const sp = h("span"); const i = h("i"); i.style.background = `var(${s.color})`; sp.append(i, s.name); lg.append(sp); });
+  const b = h("span"); const bi = h("i", null, "band"); bi.style.background = "var(--band)"; b.append(bi, "alert window"); lg.append(b);
+}
+
+function rtChart(file) {
+  const thr = +(D.baseline.slowest_request_per_window_s.mean + 5 * D.baseline.slowest_request_per_window_s.std).toFixed(2);
+  const series = [{ name: "slowest request", color: "--s1", values: file.windows.map(w => [T(w.t), w.rt_max]) }];
+  lineChart(document.getElementById("rt-chart"), file, series,
+            { yFmt: v => `${(+v).toFixed(2)}s`, thresholds: [{ v: thr, label: `alert above ${thr}s` }], bands: true, bandService: "nova-api" });
+  document.getElementById("rt-sub").textContent =
+    `nova-api. Normal worst request per window: ${D.baseline.slowest_request_per_window_s.mean.toFixed(2)} s.`;
+}
+
+function kpis(file) {
+  const k = document.getElementById("kpis"); k.replaceChildren();
+  const alerts = D.anomalies.filter(a => !file || fileOf(a) === file.name);
+  const sev = s => alerts.filter(a => a.severity === s).length;
+  const ev = D.evaluation;
+  const tiles = [
+    [(file ? file.records : D.files.reduce((n, f) => n + f.records, 0)).toLocaleString("en-US"), file ? `log records in ${file.name}` : "log records, 3 files"],
+    [alerts.length, `alerts: ${sev("high")} high, ${sev("medium")} medium, ${sev("low")} low`],
+    [`${ev.true_positives.length} of ${ev.labelled_instances.length}`, "labelled failing VMs caught (recall " + ev.recall + ")"],
+    [ev.held_out_normal_spawn_false_alarms.length, "spawn false alarms on held-out normal2"],
+    [`${Math.max(...ev.lead_time_s_labelled).toFixed(0)} s`, "earliest warning before a slow VM finished"],
+  ];
+  for (const [v, l] of tiles) { const t = h("div", null, "tile"); t.append(h("div", String(v), "v"), h("div", l, "l")); k.append(t); }
+}
+
+function alertsTable(file) {
+  const tb = document.getElementById("alerts"); tb.replaceChildren();
+  const rank = { high: 0, medium: 1, low: 2 };
+  const rows = D.anomalies.filter(a => fileOf(a) === file.name)
+    .sort((a, b) => rank[a.severity] - rank[b.severity] || T(a.window_start) - T(b.window_start));
+  document.getElementById("alerts-sub").textContent =
+    `${rows.length} alerts in ${file.name}, most severe first. Open a row for its evidence log lines.`;
+  if (!rows.length) { const tr = h("tr"); const td = h("td", "No alerts in this file."); td.colSpan = 5; tr.append(td); tb.append(tr); }
+  for (const a of rows) {
+    const tr = h("tr");
+    const sev = h("td", null, `sev sev-${a.severity}`); sev.append(h("span", null, "ic"), a.severity[0].toUpperCase() + a.severity.slice(1));
+    const what = h("td");
+    what.append(h("div", a.summary));
+    for (const t of a.tags || []) what.append(h("span", t.replace("_", " "), "tag"));
+    if (a.lead_time_s) what.append(h("span", `warned ${a.lead_time_s.toFixed(0)} s early`, "tag"));
+    const det = h("details"); det.append(h("summary", `evidence (${a.evidence.length} lines) · ${a.anomaly_id}`));
+    det.append(h("div", a.evidence.map(e => `${e.source_file || ""}:${e.line_no ?? ""}  ${e.timestamp.slice(11, 23)} ${e.level} ${e.service}  ${e.message}`).join("\n"), "ev"));
+    const sig = a.signals.map(s => `${s.signal} z=${s.z_score}`).join("\n");
+    what.append(det);
+    const sigTd = h("td", sig, "num"); sigTd.style.whiteSpace = "pre";
+    tr.append(sev, h("td", fmtWhen(a.window_start), "num"), h("td", a.service || "all"), sigTd, what);
+    tb.append(tr);
+  }
+}
+
+function show(name) {
+  current = D.files.find(f => f.name === name);
+  history.replaceState(null, "", `#file=${encodeURIComponent(name)}`);
+  for (const b of document.querySelectorAll("#filters button")) b.setAttribute("aria-pressed", String(b.dataset.f === name));
+  kpis(null); spawnChart(current); volumeChart(current); rtChart(current); alertsTable(current);
+}
+
+function init() {
+  const ev = D.evaluation, b = D.baseline;
+  document.getElementById("sub").textContent =
+    `OpenStack (loghub) logs, 3 files. Baseline learned on ${b.fit_files.join(", ")}; an alert fires at ${b.z_alert} standard deviations.`;
+  if (D.headline.length) {
+    document.getElementById("headline-card").hidden = false;
+    const ul = document.getElementById("headline"); for (const t of D.headline) ul.append(h("li", t));
+  }
+  const fl = document.getElementById("filters");
+  fl.append(h("span", "Log file:", "muted"));
+  for (const f of D.files) {
+    const n = f.anomalies = D.anomalies.filter(a => fileOf(a) === f.name).length;
+    const btn = h("button", `${f.name} (${f.split}, ${n} alerts)`); btn.type = "button"; btn.dataset.f = f.name;
+    btn.addEventListener("click", () => show(f.name)); fl.append(btn);
+  }
+  document.getElementById("foot").textContent =
+    `Generated by python -m logpulse.dashboard. Detection: python -m logpulse.early_warning (no LLM). ` +
+    `Spawn alerts on the abnormal file: precision ${ev.precision}, recall ${ev.recall}; not labelled but flagged: ${ev.flagged_not_labelled.map(i => i.slice(0, 8)).join(", ") || "none"}.`;
+  const fromHash = decodeURIComponent((location.hash.match(/file=([^&]+)/) || [])[1] || "");
+  show((D.files.find(f => f.name === fromHash) || D.files.find(f => f.split === "abnormal") || D.files[0]).name);
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => show(current.name), 150); });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => show(current.name));
+}
+init();
+</script>
+</body>
+</html>

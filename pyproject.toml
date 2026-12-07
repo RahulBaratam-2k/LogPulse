@@ -10,6 +10,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 explore = ["matplotlib>=3.8"]
+agent = ["claude-agent-sdk>=0.2"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -17,6 +18,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["logpulse*"]
+
+[tool.setuptools.package-data]
+logpulse = ["*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

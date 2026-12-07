@@ -22,6 +22,20 @@
 
 ## 3. Early signals indicating risk
 
+From the early-warning engine on the full dataset (`python -m logpulse.run`; details in
+[`milestone2_anomaly_detection.md`](milestone2_anomaly_detection.md), dashboard in `docs/dashboard.html`):
+
+- Slow VM spawns: all 4 labelled VMs flagged (recall 1.0, precision 0.8), 0 false alarms on held-out normal2.
+  The alert fires once a VM has been in progress for 25.2 s (normal 20.4 s), up to 26 s before the slow spawn finishes.
+  Evidence: `openstack_abnormal.log:16728` "Took 50.72 seconds to spawn the instance".
+- Keystone 503 + CRITICAL at 06:25 on both days, tagged `recurring_daily` (log rotation). On 05-17 it is followed by
+  nova-api going quiet (0-1 lines per 5 min against 360) for 325 minutes.
+- Weak precursor: slow API requests (above 0.98 s) 30, 10 and 0 minutes before the 05-17 failure, but the same
+  happened 7 more times in the previous 14 hours with no failure.
+- Noise recognised: the image-cache ERROR repeats 8 times and clears by itself, so it is tagged `recurring` and lowered to low.
+
+From the fixture (Day 1 mock, kept for reference):
+
 - nova-compute / imagecache WARNING burst (from the fixture)
   - Baseline: 1.2 warnings per 5 min (hard-coded, not learned)
   - Observed: 11 warnings in the 5-minute window starting 00:00:20 (z = 16.3)
@@ -32,7 +46,7 @@
 
 ## What's still a placeholder or mock (say this out loud)
 
-- The imagecache anomaly above uses a fixed baseline and a hand-set score. It is not from Joshith's anomaly engine, which is not on `main` yet.
+- The fixture imagecache anomaly above uses a fixed baseline and a hand-set score. The real alerts come from the engine (`logpulse/early_warning/`), now on `main`.
 - The fixture is normal traffic only, so the tests don't compare abnormal with normal yet.
 - The `test_abnormal_slice_has_more_anomalies_than_normal_slice` test is still a skipped stub.
 
